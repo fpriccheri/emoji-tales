@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Emoji Tales</title>
-<meta name="description" content="A two-player voice story guessing game. Get 5 secret emojis, tell a silly story, your friend guesses them on their own phone.">
+<meta name="description" content="A two-player emoji story guessing game. Get 5 secret emojis, tell a silly story, your friend guesses them whenever they have time.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -69,204 +69,186 @@ audio{width:100%}
 .picks{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0 6px;margin:-8px 0 0}
 .sticky{position:sticky;bottom:0;background:var(--bg);padding-bottom:4px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.glist{display:flex;flex-direction:column;gap:8px}
+.gcard{justify-content:space-between;text-align:left;padding:12px 14px;min-height:64px;font-weight:400;gap:12px}
+.gcard.turn{border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
+.gcard.done{opacity:.7}
+.gl,.gr{display:flex;flex-direction:column;gap:2px}.gr{align-items:flex-end;flex:none}
+.gcard small{color:var(--mute);font-size:13px}.gcard.turn small{color:var(--acc);font-weight:600}
 </style>
 </head>
 <body>
 <main id="app"><h1>Emoji Tales</h1><p>Loading…</p></main>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 {
 const POOL=[["😀","grinning face"],["😂","tears of joy"],["😍","heart eyes"],["😎","sunglasses"],["😭","crying"],["😡","angry"],["😱","screaming"],["🤔","thinking"],["😴","sleeping"],["🤢","nauseated"],["🥶","freezing"],["🥵","overheated"],["🤯","mind blown"],["🥳","party face"],["😇","angel"],["😈","devil"],["🤡","clown"],["👻","ghost"],["💩","poop"],["🤖","robot"],["👽","alien"],["💀","skull"],["👶","baby"],["👵","grandma"],["👮","police officer"],["👨‍🍳","chef"],["🧙","wizard"],["🧛","vampire"],["🧜","mermaid"],["🥷","ninja"],["🤴","prince"],["👸","princess"],["🐶","dog"],["🐱","cat"],["🐭","mouse"],["🐷","pig"],["🐸","frog"],["🐵","monkey"],["🐔","chicken"],["🐧","penguin"],["🦁","lion"],["🐮","cow"],["🐴","horse"],["🦄","unicorn"],["🐝","bee"],["🐍","snake"],["🐢","turtle"],["🐙","octopus"],["🦈","shark"],["🐳","whale"],["🦖","dinosaur"],["🕷️","spider"],["🍕","pizza"],["🍔","burger"],["🍟","fries"],["🌭","hot dog"],["🌮","taco"],["🍣","sushi"],["🍝","spaghetti"],["🍩","donut"],["🍰","cake"],["🍫","chocolate"],["🍦","ice cream"],["🍌","banana"],["🍎","apple"],["🍉","watermelon"],["🥑","avocado"],["🌶️","chili"],["🧀","cheese"],["🥚","egg"],["☕","coffee"],["🍺","beer"],["🍷","wine"],["⚽","football"],["🏀","basketball"],["🎸","guitar"],["🥁","drum"],["🎤","microphone"],["🎮","video game"],["🎨","paint palette"],["📚","books"],["💻","laptop"],["📱","phone"],["📸","camera"],["💰","money bag"],["💎","diamond"],["🎁","gift"],["🎈","balloon"],["🔑","key"],["🔨","hammer"],["💣","bomb"],["🧻","toilet paper"],["🪥","toothbrush"],["👑","crown"],["👟","sneaker"],["🕶️","shades"],["🚗","car"],["🚀","rocket"],["✈️","airplane"],["🚲","bicycle"],["🚢","ship"],["🏠","house"],["🏝️","island"],["🌋","volcano"],["⛰️","mountain"],["☀️","sun"],["🌙","moon"],["⭐","star"],["🌈","rainbow"],["⛈️","storm"],["❄️","snowflake"],["🔥","fire"],["💧","droplet"],["🌵","cactus"],["🌸","blossom"],["🍀","clover"],["❤️","heart"],["💔","broken heart"],["💤","zzz"],["🎉","party popper"],["⏰","alarm clock"]];
-const SIZES={'20':20,'50':50,all:POOL.length};const LIVES=5;
-const gridSize=()=>SIZES[G.size]||POOL.length;
-const MAX=60,PREFIX='emojitales-v2-';
+const SB_URL='https://swpbdwphzrtwgkfxoatw.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN3cGJkd3BoenJ0d2drZnhvYXR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MDY4MzIsImV4cCI6MjExMzA4MjgzMn0.kku8MCTsLKGe59o_UZUyvbUJvn_Xs1qPkklVT_O45m0';
+const SIZES={'20':20,'50':50,all:POOL.length};
+const LIVES=5,MAX=60;
 const q=new URLSearchParams(location.search);
-const PJ=q.get('ps')?{host:q.get('ps'),port:+q.get('pp'),path:'/',secure:false}:{};
+const NS=(q.get('as')||'').replace(/[^a-z0-9]/gi,'').slice(0,8); // lets one browser test as two players
 
-/* G = shared game state (host is the source of truth). L = this phone only. */
-let G=null;
-const L={screen:'home',name:'',me:null,code:(q.get('join')||'').toUpperCase().slice(0,4),err:'',busy:false,lost:false,picks:[],tell:false,mode:'voice',text:'',audio:null,audioWait:false,round:-1,micBlocked:false,copied:false};
-let peer=null,conn=null,rec=null,stream=null,chunks=[],tick=null,secs=0;
-try{L.name=localStorage.getItem('et-name')||''}catch(e){}
+/* ---------- storage on this phone ---------- */
+const store={
+  get(k,d){try{const v=localStorage.getItem('et-'+k+NS);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('et-'+k+NS,JSON.stringify(v))}catch(e){}}
+};
+let token=store.get('token',null);
+if(!token){token=(crypto.randomUUID?crypto.randomUUID()+crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now()+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/-/g,'');store.set('token',token)}
+const seen=store.get('seen',{});
+
+/* ---------- server ---------- */
+async function rpc(fn,args){
+  const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok)throw new Error((d&&d.message)||('Server error '+r.status));
+  return d;
+}
+const api={
+  hello:n=>rpc('et_hello',{p_token:token,p_name:n}),
+  list:()=>rpc('et_list',{p_token:token}),
+  get:id=>rpc('et_get',{p_token:token,p_game:id}),
+  audio:id=>rpc('et_audio',{p_token:token,p_game:id}),
+  create:s=>rpc('et_create',{p_token:token,p_size:s}),
+  join:c=>rpc('et_join',{p_token:token,p_code:c}),
+  act:(id,a)=>rpc('et_act',{p_token:token,p_game:id,a})
+};
+
+/* ---------- local state ---------- */
+const L={screen:'boot',name:store.get('name',''),games:[],g:null,err:'',busy:false,size:'all',code:'',copied:false,
+  picks:[],tell:false,mode:'voice',text:'',myAudio:null,micBlocked:false,audioKey:'',audioLoading:false,sending:false};
+let rec=null,stream=null,chunks=[],tick=null,secs=0;
 
 const app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=(n,ex=[])=>shuffle(POOL.filter(p=>!ex.includes(p[0]))).slice(0,n).map(p=>p[0]);
 const label=e=>(POOL.find(p=>p[0]===e)||[e,e])[1];
-const nm=i=>esc(G&&G.players[i]?G.players[i].name:'Your friend');
-const other=()=>1-L.me;
-const guesser=()=>1-G.teller;
-const isTeller=()=>G&&G.teller===L.me;
-const tile=(e,cls='',tag='div',attrs='')=>`<${tag} class="tile ${cls}" ${attrs} aria-label="${esc(label(e))}">${e}</${tag}>`;
+const tile=(e,cls='',tag='div',attrs='')=>`<${tag} class="tile ${cls}" ${attrs} aria-label="${esc(label(e))}">${esc(e)}</${tag}>`;
 const fmt=s=>'0:'+String(s).padStart(2,'0');
-const joinUrl=()=>location.origin+location.pathname+'?join='+G.code+(q.get('ps')?`&ps=${q.get('ps')}&pp=${q.get('pp')}`:'');
-const top=()=>`<div class="top"><span class="live ${L.lost?'off':''}"><i></i>${L.lost?'Disconnected':'Round '+G.round}</span><span class="hud"><span class="hearts" aria-label="${G.lives} of ${LIVES} lives">${'❤️'.repeat(Math.max(G.lives,0))}${'🤍'.repeat(LIVES-Math.max(G.lives,0))}</span> <span>Team <b>${G.score}</b></span></span></div>${L.lost?`<div class="warn">Connection lost. ${L.me===0?'Ask your friend to open the invite link again.':'<button class="link" id="rejoin">Reconnect</button>'}</div>`:''}`;
+const friend=g=>esc((g.is_host?g.guest_name:g.host_name)||'your friend');
+const hearts=n=>'❤️'.repeat(Math.max(n,0))+'🤍'.repeat(LIVES-Math.max(n,0));
+const unseen=g=>g.last&&(seen[g.id]||0)<g.last.round;
+const inviteUrl=g=>location.origin+location.pathname+'?join='+g.code;
+function markSeen(g){if(g.last){seen[g.id]=g.last.round;store.set('seen',seen)}}
 
-/* ---------- HOST: game rules ---------- */
-function newGame(code){return{code,players:[{name:L.name},null],size:'all',score:0,lives:LIVES,round:0,teller:0,phase:'lobby',deal:[],grid:[],rerolled:false,story:null,status:'',last:null}}
-function resetRun(){G.score=0;G.lives=LIVES;G.round=0;G.teller=0;G.best=null}
-function startRound(){G.round++;G.deal=pick(5);G.rerolled=false;G.grid=[];G.story=null;G.last=null;G.status='looking';G.phase='compose'}
-function apply(a,from){
-  const ph=G.phase;
-  switch(a.t){
-    case 'join':G.players[1]={name:String(a.name||'Player 2').slice(0,14)};break;
-    case 'settings':if(from===0&&ph==='lobby'&&SIZES[a.size])G.size=a.size;break;
-    case 'start':if(from===0&&ph==='lobby'&&G.players[1]){resetRun();startRound()}break;
-    case 'reroll':if(from===G.teller&&ph==='compose'&&!G.rerolled){G.deal=pick(5);G.rerolled=true}break;
-    case 'status':if(from===G.teller&&ph==='compose')G.status=a.s;break;
-    case 'send':if(from===G.teller&&ph==='compose'){G.story={type:a.type,text:a.type==='type'?String(a.text).slice(0,600):''};G.grid=G.size==='all'?POOL.map(p=>p[0]):shuffle(G.deal.concat(pick(gridSize()-5,G.deal)));G.phase='guess';G.status=''}break;
-    case 'guess':if(from===guesser()&&ph==='guess'&&Array.isArray(a.guess)&&a.guess.length===5){const pts=a.guess.filter(g=>G.deal.includes(g)).length;const lost=pts<5;G.score+=pts;if(lost)G.lives--;G.last={pts,lost,guess:a.guess,deal:G.deal.slice()};G.phase='reveal'}break;
-    case 'next':if(ph==='reveal'){if(G.lives<=0)G.phase='over';else{G.teller=guesser();startRound()}}break;
-    case 'rematch':if(ph==='over'){resetRun();startRound()}break;
-    case 'lobby':if(ph==='over'){G.phase='lobby'}break;
-  }
-  broadcast();sync();
-}
-function broadcast(){if(conn&&conn.open)conn.send({k:'state',G})}
-function act(a){if(L.me===0)apply(a,0);else if(conn&&conn.open)conn.send({k:'act',a})}
-
-/* ---------- networking (PeerJS, phone to phone) ---------- */
-let seen=Date.now();
-function onData(d){
-  if(!d||typeof d!=='object')return;
-  seen=Date.now();if(L.lost){L.lost=false;render()}
-  if(d.k==='ping')return;
-  if(d.k==='act'&&L.me===0)apply(d.a,1);
-  else if(d.k==='state'&&L.me===1){G=d.G;sync()}
-  else if(d.k==='audio'){setAudio(new Blob([d.buf],{type:d.mime||'audio/webm'}));L.audioWait=false;render()}
-}
-function wire(c){
-  conn=c;seen=Date.now();
-  c.on('data',onData);
-  c.on('close',()=>{if(conn===c){L.lost=true;render()}});
-  c.on('error',()=>{L.lost=true;render()});
-}
-function createGame(){
-  L.busy=true;L.err='';render();
-  const code=Array.from({length:4},()=>'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random()*23)]).join('');
-  peer=new Peer(PREFIX+code,PJ);
-  peer.on('open',()=>{L.me=0;G=newGame(code);L.busy=false;L.screen='game';render()});
-  peer.on('connection',c=>{
-    if(conn&&conn.open){c.on('open',()=>c.close());return}
-    wire(c);c.on('open',()=>{L.lost=false;broadcast();render()});
-  });
-  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();createGame()}else{L.busy=false;L.err='Could not create a game ('+e.type+'). Check your connection and try again.';render()}});
-  peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
-}
-function joinGame(){
-  L.busy=true;L.err='';render();
-  if(peer)peer.destroy();
-  peer=new Peer(PJ);
-  peer.on('open',()=>{
-    const c=peer.connect(PREFIX+L.code,{reliable:true});
-    wire(c);
-    c.on('open',()=>{L.me=1;L.lost=false;L.busy=false;c.send({k:'act',a:{t:'join',name:L.name}})});
-  });
-  peer.on('error',e=>{L.busy=false;L.err=e.type==='peer-unavailable'?'No game found with code '+esc(L.code)+'. Check the code with your friend.':'Could not connect ('+e.type+'). Try again.';render()});
+function statusOf(g){
+  if(g.phase==='lobby')return{k:'wait',t:`Waiting for a friend to join · code ${esc(g.code)}`};
+  if(unseen(g))return{k:'turn',t:`New result: ${g.last.pts}/5 — tap to see it`};
+  if(g.phase==='over')return{k:'done',t:`Out of lives · ${g.score} points`};
+  if(g.my_turn)return{k:'turn',t:g.phase==='compose'?'Your turn — tell a story':`Your turn — guess ${friend(g)}'s story`};
+  return{k:'wait',t:g.phase==='compose'?`Waiting for ${friend(g)} to tell a story`:`Waiting for ${friend(g)} to guess`};
 }
 
-/* ---------- local round state ---------- */
-function sync(){
-  if(G.round!==L.round){L.round=G.round;L.picks=[];L.tell=false;L.mode='voice';L.text='';clearAudio();L.audioWait=false;secs=0}
-  if(G.phase==='guess'&&G.story&&G.story.type==='voice'&&!L.audio)L.audioWait=true;
-  if(L.screen!=='game'&&G.players[1])L.screen='game';
-  render();
-}
-function setAudio(b){clearAudio();L.audio=URL.createObjectURL(b);L.audioBlob=b}
-function clearAudio(){if(L.audio)URL.revokeObjectURL(L.audio);L.audio=null;L.audioBlob=null}
-function stopStream(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
-async function startRec(){
-  try{
-    if(!navigator.mediaDevices||!window.MediaRecorder)throw 0;
-    stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    chunks=[];rec=new MediaRecorder(stream);
-    rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-    rec.onstop=()=>{setAudio(new Blob(chunks,{type:rec.mimeType||'audio/webm'}));rec=null;stopStream();render()};
-    secs=0;rec.start();act({t:'status',s:'recording'});render();
-    tick=setInterval(()=>{secs++;const t=document.getElementById('timer'),b=document.getElementById('bar');if(t)t.firstChild.textContent=fmt(secs)+' ';if(b)b.style.width=(secs/MAX*100)+'%';if(secs>=MAX)stopRec()},1000);
-  }catch(e){stopStream();rec=null;L.micBlocked=true;render()}
-}
-function stopRec(){clearInterval(tick);if(rec&&rec.state!=='inactive')rec.stop()}
-async function sendStory(){
-  if(L.mode==='voice'){
-    if(!L.audioBlob)return;
-    const buf=await L.audioBlob.arrayBuffer();
-    if(conn&&conn.open)conn.send({k:'audio',buf,mime:L.audioBlob.type});
-    act({t:'send',type:'voice'});
-  }else act({t:'send',type:'type',text:L.text});
-}
+/* ---------- audio: one player that survives re-renders ---------- */
+const player=document.createElement('audio');player.controls=true;player.preload='auto';
+let playerUrl=null;
+function setPlayer(blob){clearPlayer();playerUrl=URL.createObjectURL(blob);player.src=playerUrl}
+function clearPlayer(){try{player.pause()}catch(e){}player.removeAttribute('src');try{player.load()}catch(e){}if(playerUrl)URL.revokeObjectURL(playerUrl);playerUrl=null;L.audioKey=''}
+const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
+const unb64=(s,mime)=>new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))],{type:mime||'audio/webm'});
 
-/* best score is per phone; computed once per game-over */
-let bestMemo=null;
-function saveBest(score){
-  const k=G.code+'-'+G.round+'-'+score;if(bestMemo&&bestMemo.k===k)return bestMemo;
-  let prev=0;try{prev=+localStorage.getItem('et-best')||0}catch(e){}
-  const best=Math.max(prev,score);try{localStorage.setItem('et-best',best)}catch(e){}
-  return bestMemo={k,prev,best};
-}
 /* ---------- views ---------- */
-const WAIT={looking:'is looking at their 5 emojis',thinking:'is thinking up a story',recording:'is recording a story 🎙️',typing:'is typing a story ⌨️'};
+const back=`<button class="link" id="home" style="min-height:44px;padding:0;justify-content:flex-start">‹ My games</button>`;
+const top=g=>`<div class="top">${back}<span class="hud"><span class="hearts" aria-label="${g.lives} of ${LIVES} lives">${hearts(g.lives)}</span><span>Team <b>${g.score}</b></span></span></div>`;
+const errBox=()=>L.err?`<div class="warn" role="alert">${esc(L.err)}</div>`:'';
+
 const V={
-home:()=>`
+boot:()=>`<div class="grow center"><div class="big" aria-hidden="true">🎙️🐙🍕</div><p class="dots">Loading</p></div>`,
+
+name:()=>`
 <div class="grow">
   <div class="big" aria-hidden="true">🎙️🐙🍕</div>
   <h1>Emoji Tales</h1>
-  <p>Get 5 secret emojis. Tell a silly story about them. Your friend guesses which 5 on their own phone.</p>
+  <p>Get 5 secret emojis. Tell a silly story about them. Your friend guesses which 5 — whenever they have time.</p>
   <div><label class="f" for="name">Your name</label><input type="text" id="name" maxlength="14" placeholder="e.g. Fran" value="${esc(L.name)}" autocomplete="nickname"></div>
-  ${L.err?`<div class="warn" role="alert">${L.err}</div>`:''}
-  ${L.code&&q.get('join')?`
-    <button class="pri" id="join" ${L.name&&!L.busy?'':'disabled'}>${L.busy?'Joining…':'Join game '+esc(L.code)}</button>
-    <p class="note">Your friend invited you. Type your name, then join.</p>
-  `:`
-    <button class="pri" id="create" ${L.name&&!L.busy?'':'disabled'}>${L.busy?'Creating…':'Create a game'}</button>
-    <div class="or">or join a friend</div>
-    <div class="row"><input type="text" class="code" id="code" maxlength="4" placeholder="CODE" aria-label="Game code" value="${esc(L.code)}" autocapitalize="characters"><button id="join" style="flex:0 0 auto" ${L.name&&L.code.length===4&&!L.busy?'':'disabled'}>${L.busy?'Joining…':'Join'}</button></div>
-  `}
+  ${errBox()}
+</div>
+<div class="foot"><button class="pri" id="saveName" ${L.name&&!L.busy?'':'disabled'}>${L.busy?'One moment…':(q.get('join')?'Continue to the game':'Let\'s play')}</button></div>`,
+
+list:()=>{
+  const groups={turn:[],wait:[],done:[]};
+  L.games.forEach(g=>groups[statusOf(g).k].push(g));
+  const card=g=>{const s=statusOf(g);return `<button class="gcard ${s.k}" data-open="${esc(g.id)}">
+    <span class="gl"><b>${g.phase==='lobby'?'New game':'with '+friend(g)}</b><small>${s.t}</small></span>
+    <span class="gr"><span class="hearts">${hearts(g.lives)}</span><small>${g.score} pts</small></span></button>`};
+  const sec=(t,a)=>a.length?`<div><span class="f">${t}</span><div class="glist">${a.map(card).join('')}</div></div>`:'';
+  return `
+<div class="top"><span>Hi ${esc(L.name)} <button class="link" id="rename" style="display:inline;min-height:0;padding:0 0 0 6px">edit</button></span><span class="dots" style="${L.busy?'':'visibility:hidden'}">Syncing</span></div>
+<div class="grow">
+  <h1>My games</h1>
+  ${errBox()}
+  ${L.games.length?sec('Your turn',groups.turn)+sec('Waiting for friends',groups.wait)+sec('Finished',groups.done):`<div class="card"><p style="margin:0">No games yet. Start one and send the invite link to a friend — you can each play whenever you have time.</p></div>`}
+  <div class="or">join a friend's game</div>
+  <div class="row"><input type="text" class="code" id="code" maxlength="4" placeholder="CODE" aria-label="Game code" value="${esc(L.code)}" autocapitalize="characters"><button id="joinCode" style="flex:0 0 auto" ${L.code.length===4&&!L.busy?'':'disabled'}>Join</button></div>
+</div>
+<div class="foot sticky"><button class="pri" id="newGame">+ New game</button></div>`},
+
+newgame:()=>`
+<div class="top">${back}<span></span></div>
+<div class="grow">
+  <h2>New game</h2>
+  <div><span class="f" id="dl">Guess from</span>
+  <div class="seg" role="group" aria-labelledby="dl">${Object.entries(SIZES).map(([k,v])=>`<button data-size="${k}" aria-pressed="${L.size===k}">${k==='all'?'All':v}<small>${k==='all'?v+' · real game':'emojis'}</small></button>`).join('')}</div></div>
+  <div class="card"><p style="margin:0">🤝 You play as a team. Every right emoji = +1 point. A round that isn't a perfect 5/5 costs a ❤️. You have ${LIVES} — how far can you get?</p></div>
+  <div class="card"><p style="margin:0">⏳ No need to be online together. Take your turn, close the app, and come back when it's your turn again.</p></div>
+  ${errBox()}
+</div>
+<div class="foot"><button class="pri" id="create" ${L.busy?'disabled':''}>${L.busy?'Creating…':'Create game & get invite link'}</button></div>`,
+
+lobby:g=>`
+<div class="top">${back}<span></span></div>
+<div class="grow">
+  <h2>Invite a friend</h2>
+  <div class="card" style="text-align:center">
+    <span class="f">Game code</span><div class="bigcode">${esc(g.code)}</div>
+    <div class="row" style="margin-top:10px"><button id="copy">${L.copied?'Copied ✓':'Copy invite link'}</button>${navigator.share?'<button id="share">Share</button>':''}</div>
+  </div>
+  <p>Send the link to your friend. They tell the first story. You can close the app — this game shows up under <b>My games</b> when it's your turn.</p>
 </div>`,
 
-lobby:()=>{const host=L.me===0,ready=!!G.players[1];return `
+result:g=>{const R=g.last,iGuessed=R.guesser===(g.is_host?g.host_name:g.guest_name);return `${top(g)}
 <div class="grow">
-  <h2>${host?(ready?'Your friend is in!':'Invite your friend'):'You\'re in!'}</h2>
-  ${host?`<div class="card" style="text-align:center">
-    <span class="f">Game code</span><div class="bigcode">${esc(G.code)}</div>
-    <div class="row" style="margin-top:10px"><button id="copy">${L.copied?'Copied ✓':'Copy invite link'}</button>${navigator.share?'<button id="share">Share</button>':''}</div>
-  </div>`:''}
-  <div class="card">
-    <div class="player"><span>${nm(0)}${L.me===0?' (you)':''}</span><span>Host</span></div>
-    <div class="player"><span>${ready?nm(1)+(L.me===1?' (you)':''):'<span class="dots">Waiting for a friend</span>'}</span><span>${ready?'Ready ✓':''}</span></div>
-  </div>
-  <div><span class="f" id="dl">Guess from</span>
-  <div class="seg" role="group" aria-labelledby="dl">${Object.entries(SIZES).map(([k,v])=>`<button data-size="${k}" aria-pressed="${G.size===k}" ${host?'':'disabled'}>${k==='all'?'All':v}<small>${k==='all'?v+' · real game':'emojis'}</small></button>`).join('')}</div></div>
-  <div class="card"><p style="margin:0">🤝 You play as a team. Every right emoji = +1 point. A round that isn't a perfect 5/5 costs a ❤️. You have ${LIVES} — how far can you get?</p></div>
+  <p class="note">Round ${R.round} · ${esc(R.teller)} told, ${esc(R.guesser)} guessed</p>
+  <div class="pts">${R.pts}/5</div>
+  <h2 style="text-align:center">${R.pts===5?'Perfect round! 🎉':R.pts>=3?'Nice one!':R.pts>0?'Close-ish…':'Total mystery 😅'}</h2>
+  <div><span class="f">${iGuessed?'Your':esc(R.guesser)+'\'s'} guess</span>
+  <div class="five deal">${R.guess.map((e,i)=>tile(e,R.deal.includes(e)?'ok':'bad','div',`style="animation-delay:${i*120}ms"`)).join('')}</div></div>
+  <div><span class="f">The real 5</span>
+  <div class="five">${R.deal.map(e=>tile(e,R.guess.includes(e)?'ok':'')).join('')}</div></div>
+  ${R.story_type==='type'&&R.story_text?`<div class="card"><p style="margin-bottom:8px">The story</p><div class="story">${esc(R.story_text)}</div></div>`:''}
+  <div class="card" style="text-align:center"><b style="font-size:20px">+${R.pts} team points${R.lost?' · lost a life 💔':' · no life lost'}</b></div>
 </div>
-<div class="foot">${host?`<button class="pri" id="start" ${ready?'':'disabled'}>Start game</button>`:`<p class="note dots">Waiting for ${nm(0)} to start</p>`}</div>`},
+<div class="foot"><button class="pri" id="seenResult">${g.phase==='over'?'See final score':g.my_turn?'Continue — your turn to tell':'Continue'}</button></div>`},
 
-/* Teller sees the emojis and tells the story. Guesser waits and sees live status. */
-compose:()=>{
-  if(!isTeller())return `${top()}
+compose:g=>{
+  if(!g.teller_is_me)return `${top(g)}
 <div class="grow center">
   <div class="big" aria-hidden="true">🤫</div>
-  <h2>${nm(G.teller)} ${WAIT[G.status]||'is getting ready'}</h2>
-  <p class="dots">Get your ears ready</p>
+  <h2>${friend(g)}'s turn to tell a story</h2>
+  <p>${g.status==='recording'?'Recording right now 🎙️':g.status==='typing'?'Typing right now ⌨️':'You don\'t need to wait here — close the app and come back. It shows under <b>My games</b> when it\'s your turn.'}</p>
 </div>
-<div class="foot"><p class="note">You'll guess 5 emojis from ${G.size==='all'?'all '+POOL.length:gridSize()}.</p></div>`;
-  if(!L.tell)return `${top()}
+<div class="foot"><button id="home2">Back to My games</button></div>`;
+  if(g.deal.length!==5)return `${top(g)}<div class="grow center"><p class="dots">Dealing your emojis</p>${errBox()}</div>`;
+  if(!L.tell)return `${top(g)}
 <div class="grow">
   <h2>Your secret 5</h2>
-  <p>Tell a story that hints at all of them — without naming them. ${nm(other())} can't see these.</p>
-  <div class="five deal">${G.deal.map((e,i)=>tile(e,'','div',`style="animation-delay:${i*90}ms"`)).join('')}</div>
-  <p class="note">${G.deal.map(label).join(' · ')}</p>
+  <p>Tell a story that hints at all of them — without naming them. ${friend(g)} can't see these.</p>
+  <div class="five deal">${g.deal.map((e,i)=>tile(e,'','div',`style="animation-delay:${i*90}ms"`)).join('')}</div>
+  <p class="note">${g.deal.map(label).join(' · ')}</p>
+  ${errBox()}
 </div>
 <div class="foot">
   <button class="pri" id="tell">I've got a story</button>
-  <button id="reroll" ${G.rerolled?'disabled':''}>${G.rerolled?'Re-deal used':'Re-deal (once per turn)'}</button>
+  <button id="reroll" ${g.rerolled||L.busy?'disabled':''}>${g.rerolled?'Re-deal used':'Re-deal (once per turn)'}</button>
 </div>`;
-  const on=!!rec,has=!!L.audio;
-  return `${top()}
+  const on=!!rec,has=!!L.myAudio;
+  return `${top(g)}
 <div class="grow">
   <h2>Tell your story</h2>
-  <div class="five mini">${G.deal.map(e=>tile(e)).join('')}</div>
+  <div class="five mini">${g.deal.map(e=>tile(e)).join('')}</div>
   <div class="seg" style="grid-template-columns:1fr 1fr" role="group" aria-label="How to tell it">
     <button data-mode="voice" aria-pressed="${L.mode==='voice'}">🎙️ Voice</button>
     <button data-mode="type" aria-pressed="${L.mode==='type'}">⌨️ Type</button>
@@ -283,103 +265,209 @@ compose:()=>{
     <div class="timer" id="timer" aria-live="polite">${fmt(on||has?secs:0)} <span style="font-size:15px;color:var(--mute)">/ 1:00</span></div>
     <div class="bar"><i id="bar" style="width:${(secs/MAX)*100}%"></i></div>
   `}
-  ${L.mode==='voice'&&has&&!on?`<div class="card"><p style="margin-bottom:8px">Check it before you send:</p><audio controls src="${L.audio}"></audio></div>`:''}
+  ${L.mode==='voice'&&has&&!on?`<div class="card"><p style="margin-bottom:8px">Check it before you send:</p><div data-audio></div></div>`:''}
+  ${errBox()}
 </div>
-<div class="foot"><button class="pri" id="send" ${(L.mode==='type'?L.text.trim().length>=10:has&&!on)&&!L.lost?'':'disabled'}>Send to ${nm(other())}</button></div>`},
+<div class="foot"><button class="pri" id="send" ${(L.mode==='type'?L.text.trim().length>=10:has&&!on)&&!L.sending?'':'disabled'}>${L.sending?'Sending…':'Send to '+friend(g)}</button></div>`},
 
-guess:()=>{
-  if(isTeller())return `${top()}
+guess:g=>{
+  if(g.teller_is_me)return `${top(g)}
 <div class="grow center">
-  <div class="big" aria-hidden="true">👂</div>
-  <h2>${nm(guesser())} is guessing</h2>
-  <p class="dots">Fingers crossed</p>
-  <div class="five mini">${G.deal.map(e=>tile(e)).join('')}</div>
-</div>`;
-  const story=G.story.type==='type'?`<div class="card story">${esc(G.story.text)}</div>`:(L.audio?`<audio controls src="${L.audio}"></audio>`:`<div class="card"><p class="dots" style="margin:0">Loading the voice story</p></div>`);
-  return `${top()}
+  <div class="big" aria-hidden="true">📨</div>
+  <h2>Story sent!</h2>
+  <p>${friend(g)} will guess when they open the game. You'll see the result under <b>My games</b>.</p>
+</div>
+<div class="foot"><button id="home2">Back to My games</button></div>`;
+  const story=g.story_type==='type'?`<div class="card story">${esc(g.story_text)}</div>`:(L.audioKey===g.id+':'+g.round?`<div data-audio></div>`:`<div class="card"><p class="dots" style="margin:0">Loading the voice story</p></div>`);
+  return `${top(g)}
 <div class="grow">
-  <h2>${G.story.type==='type'?'Read':'Listen'}, then pick 5</h2>
+  <h2>${g.story_type==='type'?'Read':'Listen'}, then pick 5</h2>
   ${story}
   <div class="picks"><div class="five" aria-label="Your picks">${[0,1,2,3,4].map(i=>L.picks[i]?tile(L.picks[i],'slot full','button',`data-un="${i}"`):`<div class="tile slot">${i+1}</div>`).join('')}</div>
   <p class="note" style="margin-top:6px">Tap a pick to remove it</p></div>
-  <div class="grid">${G.grid.map(e=>tile(e,'','button',`data-g="${e}" aria-pressed="${L.picks.includes(e)}"`)).join('')}</div>
+  <div class="grid">${g.grid.map(e=>tile(e,'','button',`data-g="${esc(e)}" aria-pressed="${L.picks.includes(e)}"`)).join('')}</div>
+  ${errBox()}
 </div>
-<div class="foot sticky"><button class="pri" id="submit" ${L.picks.length===5&&!L.lost?'':'disabled'}>Submit ${L.picks.length}/5</button></div>`},
+<div class="foot sticky"><button class="pri" id="submit" ${L.picks.length===5&&!L.busy?'':'disabled'}>${L.busy?'Checking…':'Submit '+L.picks.length+'/5'}</button></div>`},
 
-reveal:()=>{const R=G.last,mine=L.me===guesser(),over=G.lives<=0;return `${top()}
-<div class="grow">
-  <div class="pts">${R.pts}/5</div>
-  <h2 style="text-align:center">${R.pts===5?'Perfect round! 🎉':R.pts>=3?'Nice one!':R.pts>0?'Close-ish…':'Total mystery 😅'}</h2>
-  <div><span class="f">${mine?'Your':nm(guesser())+'\'s'} guess</span>
-  <div class="five deal">${R.guess.map((e,i)=>tile(e,R.deal.includes(e)?'ok':'bad','div',`style="animation-delay:${i*120}ms"`)).join('')}</div></div>
-  <div><span class="f">The real 5</span>
-  <div class="five">${R.deal.map(e=>tile(e,R.guess.includes(e)?'ok':'')).join('')}</div></div>
-  ${G.story.type==='type'?`<div class="card"><p style="margin-bottom:8px">The story</p><div class="story">${esc(G.story.text)}</div></div>`:L.audio?`<div class="card"><p style="margin-bottom:8px">Hear the story again</p><audio controls src="${L.audio}"></audio></div>`:''}
-  <div class="card" style="text-align:center"><b style="font-size:20px">+${R.pts} team points${R.lost?' · lost a life 💔':' · no life lost'}</b><p style="margin:4px 0 0">${over?'That was your last life.':'Next round you swap roles.'}</p></div>
-</div>
-<div class="foot"><button class="pri" id="next" ${L.lost?'disabled':''}>${over?'See the winner':(L.me===guesser()?'Next: your turn to tell':'Next: '+nm(guesser())+' tells')}</button></div>`},
-
-over:()=>{const best=saveBest(G.score);const rec=G.score>0&&G.score>=best.prev;return `${top()}
+over:g=>{const rec2=g.score>0&&g.score>=g.best;return `${top(g)}
 <div class="grow center">
-  <div class="big" aria-hidden="true">${rec?'🏆':'💔'}</div>
+  <div class="big" aria-hidden="true">${rec2?'🏆':'💔'}</div>
   <h1>Out of lives!</h1>
-  <p>${nm(0)} & ${nm(1)} made it through ${G.round} rounds.</p>
-  <div class="card row"><div>Team score<div class="pts" style="font-size:40px">${G.score}</div></div><div>Best on this phone<div class="pts" style="font-size:40px">${best.best}</div></div></div>
-  ${rec?'<p style="color:var(--ink);font-weight:600">New best score! 🎉</p>':`<p>${best.best-G.score} points away from your best.</p>`}
+  <p>You and ${friend(g)} made it through ${g.round} rounds.</p>
+  <div class="card row"><div>Team score<div class="pts" style="font-size:40px">${g.score}</div></div><div>Your best together<div class="pts" style="font-size:40px">${g.best}</div></div></div>
+  ${rec2?'<p style="color:var(--ink);font-weight:600">New best score! 🎉</p>':`<p>${g.best-g.score} points away from your best.</p>`}
+  ${errBox()}
 </div>
-<div class="foot"><button class="pri" id="rematch" ${L.lost?'disabled':''}>Play again</button></div>`}
+<div class="foot"><button class="pri" id="rematch" ${L.busy?'disabled':''}>Play again</button><button id="home2">Back to My games</button></div>`}
 };
 
+function view(){
+  if(L.screen!=='game')return (V[L.screen]||V.boot)();
+  const g=L.g;
+  if(g.phase==='lobby')return V.lobby(g);
+  if(unseen(g))return V.result(g);
+  return (V[g.phase]||V.boot)(g);
+}
 function render(){
   const a=document.activeElement,keep=a&&a.id&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT')?[a.id,a.selectionStart,a.selectionEnd]:null;
-  const prev=app.dataset.v;
-  const v=L.screen==='home'||!G?'home':G.phase==='lobby'?'lobby':G.phase;
-  const key=v+(G?G.round+'-'+G.teller+(L.tell?'t':''):'');
-  app.innerHTML=(V[v]||V.home)();
+  const key=L.screen+(L.g?L.g.id+L.g.phase+L.g.round+(unseen(L.g)?'r':'')+(L.tell?'t':''):'');
+  const changed=app.dataset.v!==key;
+  const playing=!player.paused;
+  app.innerHTML=view();
   app.dataset.v=key;
-  if(prev!==key)window.scrollTo(0,0);
+  const slot=app.querySelector('[data-audio]');
+  if(slot){slot.replaceWith(player);if(playing&&player.paused)player.play().catch(()=>{})}else if(playing)player.pause();
+  if(changed)window.scrollTo(0,0);
   if(keep){const el=document.getElementById(keep[0]);if(el){el.focus();try{el.setSelectionRange(keep[1],keep[2])}catch(e){}}}
+  afterRender();
 }
+
+/* things that load on their own once a screen shows */
+let dealing=false;
+async function afterRender(){
+  const g=L.g;if(L.screen!=='game'||!g||unseen(g))return;
+  if(g.phase==='compose'&&g.teller_is_me&&g.deal.length!==5&&!dealing){
+    dealing=true;
+    try{setGame(await api.act(g.id,{t:'deal',deal:pick(5)}))}catch(e){L.err=e.message}
+    dealing=false;render();
+  }
+  if(g.phase==='guess'&&!g.teller_is_me&&g.story_type==='voice'&&L.audioKey!==g.id+':'+g.round&&!L.audioLoading){
+    L.audioLoading=true;
+    try{const r=await api.audio(g.id);if(r&&r.audio){setPlayer(unb64(r.audio,r.mime));L.audioKey=g.id+':'+g.round}}catch(e){L.err='Could not load the voice story. '+e.message}
+    L.audioLoading=false;render();
+  }
+}
+
+function setGame(g){
+  const prev=L.g;
+  if(!prev||prev.id!==g.id||prev.round!==g.round||prev.phase!==g.phase){
+    L.picks=[];L.tell=false;L.mode='voice';L.text='';L.myAudio=null;L.err='';secs=0;
+    if(!(g.phase==='guess'&&L.audioKey===g.id+':'+g.round))clearPlayer();
+  }
+  L.g=g;
+}
+
+/* ---------- actions ---------- */
+async function boot(){
+  if(!L.name){L.screen='name';render();return}
+  try{await api.hello(L.name)}catch(e){L.err='Could not reach the game server. Check your internet and reload. ('+e.message+')';L.screen='list';render();return}
+  const code=(q.get('join')||'').toUpperCase();
+  if(code){history.replaceState(null,'',location.pathname+(NS?'?as='+NS:''));await joinCode(code);return}
+  await openList();
+}
+async function openList(){
+  stopRec();L.screen='list';L.g=null;L.err=L.err||'';render();
+  L.busy=true;render();
+  try{L.games=await api.list();L.err=''}catch(e){L.err=e.message}
+  L.busy=false;if(L.screen==='list')render();
+}
+async function openGame(id){
+  L.err='';L.busy=true;
+  try{const g=await api.get(id);L.g=null;setGame(g);L.screen='game'}catch(e){L.err=e.message}
+  L.busy=false;render();
+}
+async function joinCode(code){
+  L.busy=true;L.err='';render();
+  try{const g=await api.join(code);L.code='';L.g=null;setGame(g);L.screen='game'}catch(e){L.err=e.message;L.screen='list';try{L.games=await api.list()}catch(x){}}
+  L.busy=false;render();
+}
+async function act(a){
+  L.busy=true;L.err='';render();
+  try{setGame(await api.act(L.g.id,a))}catch(e){L.err=e.message}
+  L.busy=false;render();
+}
+function quietStatus(s){if(L.g)api.act(L.g.id,{t:'status',s}).catch(()=>{})}
+
+function stopStream(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+async function startRec(){
+  try{
+    if(!navigator.mediaDevices||!window.MediaRecorder)throw 0;
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    chunks=[];rec=new MediaRecorder(stream);
+    rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+    rec.onstop=()=>{L.myAudio=new Blob(chunks,{type:rec.mimeType||'audio/webm'});setPlayer(L.myAudio);rec=null;stopStream();render()};
+    secs=0;rec.start();quietStatus('recording');render();
+    tick=setInterval(()=>{secs++;const t=document.getElementById('timer'),b=document.getElementById('bar');if(t)t.firstChild.textContent=fmt(secs)+' ';if(b)b.style.width=(secs/MAX*100)+'%';if(secs>=MAX)stopRec()},1000);
+  }catch(e){stopStream();rec=null;L.micBlocked=true;render()}
+}
+function stopRec(){clearInterval(tick);if(rec&&rec.state!=='inactive')rec.stop()}
+async function sendStory(){
+  const g=L.g;L.sending=true;L.err='';render();
+  const grid=g.size==='all'?POOL.map(p=>p[0]):shuffle(g.deal.concat(pick((SIZES[g.size]||20)-5,g.deal)));
+  try{
+    let a;
+    if(L.mode==='voice'){
+      if(!L.myAudio)throw new Error('Record your story first');
+      if(L.myAudio.size>1400000)throw new Error('That recording is too long. Keep it under a minute.');
+      a={t:'send',type:'voice',audio:await b64(L.myAudio),mime:L.myAudio.type,grid};
+    }else a={t:'send',type:'type',text:L.text,grid};
+    setGame(await api.act(g.id,a));clearPlayer();
+  }catch(e){L.err='Could not send: '+e.message}
+  L.sending=false;render();
+}
+
+/* ---------- keep in sync (light polling) ---------- */
+let pollBusy=false;
+async function poll(){
+  if(pollBusy||document.hidden||L.busy)return;
+  pollBusy=true;
+  try{
+    if(L.screen==='list'){L.games=await api.list();if(L.screen==='list')render()}
+    else if(L.screen==='game'&&L.g&&!L.g.my_turn&&!unseen(L.g)){
+      const g=await api.get(L.g.id);
+      if(L.screen==='game'&&L.g&&g.id===L.g.id&&(g.updated_at!==L.g.updated_at||g.status!==L.g.status)){setGame(g);render()}
+    }
+  }catch(e){}
+  pollBusy=false;
+}
+setInterval(poll,5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 /* ---------- events ---------- */
 app.addEventListener('input',e=>{
   const t=e.target;
-  if(t.id==='name'){L.name=t.value.trim();try{localStorage.setItem('et-name',L.name)}catch(x){}const b=document.getElementById('create')||document.getElementById('join');if(b)b.disabled=!L.name||(b.id==='join'&&L.code.length!==4&&!q.get('join'))||L.busy}
-  if(t.id==='code'){L.code=t.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);t.value=L.code;const b=document.getElementById('join');if(b)b.disabled=!L.name||L.code.length!==4}
-  if(t.id==='story'){L.text=t.value;document.getElementById('cnt').textContent=L.text.length;document.getElementById('send').disabled=L.text.trim().length<10||L.lost}
+  if(t.id==='name'){L.name=t.value.trim();const b=document.getElementById('saveName');if(b)b.disabled=!L.name}
+  if(t.id==='code'){L.code=t.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);t.value=L.code;const b=document.getElementById('joinCode');if(b)b.disabled=L.code.length!==4}
+  if(t.id==='story'){L.text=t.value;document.getElementById('cnt').textContent=L.text.length;document.getElementById('send').disabled=L.text.trim().length<10||L.sending}
 });
-app.addEventListener('change',e=>{if(e.target.id==='file'&&e.target.files[0]){setAudio(e.target.files[0]);render()}});
-app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='code'){const b=document.getElementById('join');if(b&&!b.disabled)b.click()}});
+app.addEventListener('change',e=>{if(e.target.id==='file'&&e.target.files[0]){L.myAudio=e.target.files[0];setPlayer(L.myAudio);render()}});
+app.addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;
+  const id=e.target.id==='code'?'joinCode':e.target.id==='name'?'saveName':null;
+  const b=id&&document.getElementById(id);if(b&&!b.disabled)b.click();
+});
 app.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;
-  if(b.dataset.size){act({t:'settings',size:b.dataset.size});return}
-  if(b.dataset.g){const g=b.dataset.g,i=L.picks.indexOf(g);if(i>=0)L.picks.splice(i,1);else if(L.picks.length<5)L.picks.push(g);render();return}
+  if(b.dataset.open){openGame(b.dataset.open);return}
+  if(b.dataset.size){L.size=b.dataset.size;render();return}
+  if(b.dataset.g){const v=b.dataset.g,i=L.picks.indexOf(v);if(i>=0)L.picks.splice(i,1);else if(L.picks.length<5)L.picks.push(v);render();return}
   if(b.dataset.un){L.picks.splice(+b.dataset.un,1);render();return}
-  if(b.dataset.mode){if(rec)stopRec();L.mode=b.dataset.mode;act({t:'status',s:L.mode==='type'?'typing':'thinking'});render();if(L.mode==='type')document.getElementById('story')?.focus();return}
+  if(b.dataset.mode){if(rec)stopRec();L.mode=b.dataset.mode;quietStatus(L.mode==='type'?'typing':'thinking');render();if(L.mode==='type')document.getElementById('story')?.focus();return}
   switch(b.id){
-    case 'create':createGame();break;
-    case 'join':case 'rejoin':joinGame();break;
-    case 'copy':try{await navigator.clipboard.writeText(joinUrl());L.copied=true}catch(x){L.copied=false;window.prompt&&window.prompt('Copy this link',joinUrl())}render();break;
-    case 'share':try{await navigator.share({title:'Emoji Tales',text:`Play Emoji Tales with me! Code ${G.code}`,url:joinUrl()})}catch(x){}break;
-    case 'start':act({t:'start'});break;
-    case 'reroll':act({t:'reroll'});break;
-    case 'tell':L.tell=true;act({t:'status',s:'thinking'});render();break;
+    case 'saveName':L.busy=true;L.err='';render();
+      try{await api.hello(L.name);store.set('name',L.name);L.busy=false;await boot()}catch(x){L.busy=false;L.err='Could not save your name: '+x.message;render()}break;
+    case 'rename':L.screen='name';render();break;
+    case 'home':case 'home2':openList();break;
+    case 'newGame':L.err='';L.screen='newgame';render();break;
+    case 'create':L.busy=true;L.err='';render();
+      try{const g=await api.create(L.size);L.g=null;setGame(g);L.screen='game'}catch(x){L.err=x.message}
+      L.busy=false;render();break;
+    case 'joinCode':joinCode(L.code);break;
+    case 'copy':try{await navigator.clipboard.writeText(inviteUrl(L.g));L.copied=true}catch(x){window.prompt&&window.prompt('Copy this link',inviteUrl(L.g))}render();setTimeout(()=>{L.copied=false;if(L.screen==='game')render()},2500);break;
+    case 'share':try{await navigator.share({title:'Emoji Tales',text:`Play Emoji Tales with me! Code ${L.g.code}`,url:inviteUrl(L.g)})}catch(x){}break;
+    case 'seenResult':markSeen(L.g);render();break;
+    case 'reroll':act({t:'reroll',deal:pick(5)});break;
+    case 'tell':L.tell=true;quietStatus('thinking');render();break;
     case 'recBtn':rec?stopRec():startRec();break;
-    case 'send':b.disabled=true;await sendStory();break;
+    case 'send':sendStory();break;
     case 'submit':act({t:'guess',guess:L.picks.slice()});break;
-    case 'next':act({t:'next'});break;
     case 'rematch':act({t:'rematch'});break;
   }
 });
-setInterval(()=>{
-  if(!conn||!G)return;
-  try{if(conn.open)conn.send({k:'ping'})}catch(e){}
-  if(!L.lost&&Date.now()-seen>9000){L.lost=true;render()}
-},3000);
-window.addEventListener('beforeunload',()=>{try{peer&&peer.destroy()}catch(e){}});
-if(!window.Peer){L.err='Could not load the connection library. Check your internet and reload.'}
-render();
+boot();
 }
+
 </script>
 </body>
 </html>
